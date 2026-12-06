@@ -8,14 +8,24 @@ Every note is a graphite dot. Each top-level folder becomes one arm of the spira
 
 ## Features
 
-- **Pencil-on-paper look** with real paper grain, or switch to **Slate** (chalk on dark).
+- **Pencil-on-paper look** with real paper grain.
 - **Replay growth:** watch your vault build itself, note by note, in the order you wrote it.
 - **Hover** a star to see its name, folder and links drawn in pencil.
 - **Click** a star to open the note in a new tab. Ctrl/Cmd-click opens it in a split.
-- **Threads:** show every link in the vault as a faint pencil line.
 - Drag to turn, right-drag to move, scroll or pinch to zoom.
+- **FPS counter** in the top-left corner.
 - Updates itself when notes or links change.
-- Follows your system's reduced-motion setting.
+
+### Customize panel
+
+Everything is saved between sessions, and **Reset to defaults** puts it all back.
+
+| Section | Controls |
+|---------|----------|
+| Look | Paper (paper, cream, grey, slate, night), ink (graphite, sepia, blue biro, red pencil, green), star size, stipple density, sparkles, paper grain, vignette |
+| Shape | Arm curl, arm width, tilt |
+| Links | Hover link strength, threads (every link as a faint line), thread strength |
+| Display | Folder names, FPS counter, spin speed, motion (auto follows your system's reduced-motion setting), quality (fast, high, max) |
 
 ![Slate](assets/graphite-slate.png)
 

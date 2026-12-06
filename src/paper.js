@@ -22,8 +22,3 @@ export function paperGrainUrl() {
   cached = canvas.toDataURL('image/png');
   return cached;
 }
-
-export const THEMES = Object.freeze({
-  paper: { ink: [0.13, 0.13, 0.14], cls: 'graphite-paper' },
-  slate: { ink: [0.91, 0.9, 0.87], cls: 'graphite-slate' },
-});

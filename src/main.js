@@ -1,10 +1,11 @@
 import { ItemView, Plugin, TFile, debounce } from 'obsidian';
 import { GalaxyRenderer } from './galaxy.js';
 import { readVault } from './vault-data.js';
+import { sanitizeSettings } from './settings.js';
 
 const VIEW_TYPE = 'graphite-galaxy';
 const ICON = 'sparkles';
-const DEFAULT_SETTINGS = Object.freeze({ theme: 'paper' });
+const SAVE_DELAY = 400; // ms; sliders fire many changes while dragging
 
 class GalaxyView extends ItemView {
   constructor(leaf, plugin) {
@@ -30,9 +31,9 @@ class GalaxyView extends ItemView {
     this.contentEl.addClass('graphite-view');
     try {
       this.galaxy = new GalaxyRenderer(this.contentEl, {
-        theme: this.plugin.settings.theme,
+        settings: this.plugin.settings,
         onOpenNote: (path, split) => this.openNote(path, split),
-        onThemeChange: (theme) => this.plugin.updateSettings({ theme }),
+        onSettingsChange: (settings) => this.plugin.updateSettings(settings),
       });
     } catch (error) {
       this.contentEl.createDiv({
@@ -66,15 +67,20 @@ class GalaxyView extends ItemView {
 
 export default class GraphitePlugin extends Plugin {
   async onload() {
-    this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
+    this.settings = sanitizeSettings(await this.loadData());
+    this.saveSoon = debounce(() => this.saveData(this.settings), SAVE_DELAY, true);
     this.registerView(VIEW_TYPE, (leaf) => new GalaxyView(leaf, this));
     this.addRibbonIcon(ICON, 'Open Graphite galaxy', () => this.activateView());
     this.addCommand({ id: 'open', name: 'Open galaxy', callback: () => this.activateView() });
   }
 
-  async updateSettings(changes) {
-    this.settings = { ...this.settings, ...changes };
-    await this.saveData(this.settings);
+  onunload() {
+    this.saveSoon?.run();
+  }
+
+  updateSettings(settings) {
+    this.settings = sanitizeSettings(settings);
+    this.saveSoon();
   }
 
   async activateView() {

@@ -7,6 +7,7 @@ export const vertexShader = /* glsl */ `
   attribute float aKind;
   uniform float uPixelRatio;
   uniform float uReveal;
+  uniform float uSizeScale;
   varying float vAlpha;
   varying float vKind;
 
@@ -15,7 +16,7 @@ export const vertexShader = /* glsl */ `
     float grow = smoothstep(aOrder - 0.002, aOrder + 0.03, uReveal);
     vAlpha = aAlpha * grow;
     vKind = aKind;
-    gl_PointSize = aSize * grow * uPixelRatio * (140.0 / -mv.z);
+    gl_PointSize = aSize * uSizeScale * grow * uPixelRatio * (140.0 / -mv.z);
     gl_Position = projectionMatrix * mv;
   }
 `;

@@ -1,4 +1,4 @@
-// Plain-DOM chrome around the canvas: toolbar, tooltip, arm labels, stats line.
+// Plain-DOM chrome around the canvas: toolbar, FPS counter, tooltip, arm labels, stats line.
 
 function el(tag, cls, parent, text) {
   const node = document.createElement(tag);
@@ -15,6 +15,7 @@ export function buildChrome(host, actions) {
   const tooltip = el('div', 'graphite-tooltip', root);
   const tipName = el('div', 'graphite-tooltip-name', tooltip);
   const tipFolder = el('div', 'graphite-tooltip-folder', tooltip);
+  const fps = el('div', 'graphite-fps', root, '– fps');
   const toolbar = el('div', 'graphite-toolbar', root);
   const stats = el('div', 'graphite-stats', root);
   el('div', 'graphite-hint', root, 'drag to turn · scroll to zoom · click a star to open it');
@@ -28,13 +29,12 @@ export function buildChrome(host, actions) {
   };
 
   const buttons = {
-    reset: button('Reset', 'Back to the starting view', actions.reset),
+    reset: button('Reset view', 'Back to the starting view', actions.reset),
     replay: button('Replay growth', 'Watch the vault grow from your first note', actions.replay),
-    threads: button('Threads', 'Show every link as a faint pencil line', actions.toggleThreads),
-    theme: button('Slate', 'Switch between paper and slate', actions.toggleTheme),
+    customize: button('Customize', 'Colours, shape, links and display', actions.customize),
   };
 
-  return { root, canvasWrap, labels, tooltip, tipName, tipFolder, stats, buttons, el };
+  return { root, canvasWrap, labels, tooltip, tipName, tipFolder, fps, stats, buttons };
 }
 
 export function renderArmLabels(container, arms) {

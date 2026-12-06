@@ -2,15 +2,18 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildLayout } from './layout.js';
 import { vertexShader, fragmentShader } from './shaders.js';
-import { paperGrainUrl, THEMES } from './paper.js';
+import { paperGrainUrl } from './paper.js';
 import { buildChrome, renderArmLabels, statsText } from './ui.js';
+import { buildPanel } from './panel.js';
+import { DEFAULTS, LAYOUT_KEYS, sanitizeSettings, resolveColors, pixelRatioFor } from './settings.js';
 
 const HOME_DISTANCE = 175;
-const TILT = new THREE.Euler(0.38, 0, 0.62, 'ZXY');
-const SPIN_SPEED = 0.025; // radians per second
+const BASE_SPIN = 0.025; // radians per second at Spin 1
 const PICK_RADIUS = 14; // pixels
 const GROW_SECONDS = 7;
 const INTRO_SECONDS = 2.5;
+const REBUILD_DELAY = 120; // ms, while a shape slider is being dragged
+const FPS_INTERVAL = 500; // ms
 
 function pointsGeometry({ positions, sizes, alphas, orders, kinds }) {
   const g = new THREE.BufferGeometry();
@@ -22,7 +25,7 @@ function pointsGeometry({ positions, sizes, alphas, orders, kinds }) {
   return g;
 }
 
-function starArrays(stars) {
+function starArrays(stars, sparkles) {
   const n = stars.length;
   const out = {
     positions: new Float32Array(n * 3),
@@ -32,13 +35,29 @@ function starArrays(stars) {
     kinds: new Float32Array(n),
   };
   stars.forEach((s, i) => {
+    const sparkle = sparkles && s.spike;
     out.positions.set([s.x, s.y, s.z], i * 3);
-    out.sizes[i] = s.spike ? Math.max(s.size * 7, 32) : s.size;
+    out.sizes[i] = sparkle ? Math.max(s.size * 7, 32) : s.size;
     out.alphas[i] = 0.95;
     out.orders[i] = s.order;
-    out.kinds[i] = s.spike ? 1 : 0;
+    out.kinds[i] = sparkle ? 1 : 0;
   });
   return out;
+}
+
+function pointMaterial() {
+  return new THREE.ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uInk: { value: new THREE.Color() },
+      uPixelRatio: { value: 1 },
+      uReveal: { value: 1 },
+      uSizeScale: { value: 1 },
+    },
+  });
 }
 
 function easeInOut(t) {
@@ -46,58 +65,53 @@ function easeInOut(t) {
 }
 
 export class GalaxyRenderer {
-  constructor(host, { onOpenNote = () => {}, theme = 'paper', onThemeChange = () => {} } = {}) {
+  constructor(host, { onOpenNote = () => {}, settings = DEFAULTS, onSettingsChange = () => {} } = {}) {
     this.onOpenNote = onOpenNote;
-    this.onThemeChange = onThemeChange;
-    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    this.onSettingsChange = onSettingsChange;
+    this.systemReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    this.settings = sanitizeSettings(settings);
+    this.data = null;
     this.layout = null;
     this.hovered = -1;
     this.pointer = null;
     this.reveal = 1;
     this.growth = null;
-    this.threadsOn = false;
     this.labelEls = [];
     this.tmp = new THREE.Vector3();
+    this.fpsCount = { frames: 0, since: performance.now() };
 
     this.ui = buildChrome(host, {
       reset: () => this.resetView(),
       replay: () => this.replay(GROW_SECONDS),
-      toggleThreads: () => this.setThreads(!this.threadsOn),
-      toggleTheme: () => this.setTheme(this.theme === 'paper' ? 'slate' : 'paper', true),
+      customize: () => this.togglePanel(),
     });
     this.ui.root.style.setProperty('--graphite-grain', `url(${paperGrainUrl()})`);
+    this.panel = buildPanel(this.ui.root, {
+      onChange: (key, value) => this.setSettings({ ...this.settings, [key]: value }),
+      onReset: () => this.setSettings(DEFAULTS),
+    });
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.ui.canvasWrap.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 2000);
     this.tilted = new THREE.Group();
-    this.tilted.rotation.copy(TILT);
     this.disk = new THREE.Group();
     this.tilted.add(this.disk);
     this.scene.add(this.tilted);
 
-    this.material = new THREE.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        uInk: { value: new THREE.Color() },
-        uPixelRatio: { value: this.renderer.getPixelRatio() },
-        uReveal: { value: 1 },
-      },
-    });
-    this.threadMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.07, depthWrite: false });
-    this.hoverMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
+    this.dustMaterial = pointMaterial();
+    this.starMaterial = pointMaterial();
+    this.threadMaterial = new THREE.LineBasicMaterial({ transparent: true, depthWrite: false });
+    this.hoverMaterial = new THREE.LineBasicMaterial({ transparent: true, depthWrite: false });
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 25, maxDistance: 420 });
 
-    this.setTheme(theme, false);
+    this.applyLook();
+    this.panel.sync(this.settings);
     this.bindPointer();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.ui.root);
@@ -107,18 +121,77 @@ export class GalaxyRenderer {
     this.frame = requestAnimationFrame((t) => this.tick(t));
   }
 
+  // ----- data and settings -----
+
   setData(data) {
-    const first = this.layout === null;
+    const first = this.data === null;
+    this.data = data;
+    this.rebuild();
+    if (first) this.replay(INTRO_SECONDS);
+  }
+
+  setSettings(raw) {
+    const prev = this.settings;
+    this.settings = sanitizeSettings(raw);
+    this.applyLook();
+    if (LAYOUT_KEYS.some((key) => prev[key] !== this.settings[key])) {
+      clearTimeout(this.rebuildTimer);
+      this.rebuildTimer = setTimeout(() => this.rebuild(), REBUILD_DELAY);
+    } else if (prev.sparkles !== this.settings.sparkles) {
+      this.rebuild();
+    }
+    this.panel.sync(this.settings);
+    this.onSettingsChange(this.settings);
+  }
+
+  motionOn() {
+    const { motion } = this.settings;
+    return motion === 'on' || (motion === 'auto' && !this.systemReducedMotion);
+  }
+
+  applyLook() {
+    const s = this.settings;
+    const colors = resolveColors(s);
+    const ink = new THREE.Color(colors.ink);
+    for (const m of [this.dustMaterial, this.starMaterial]) m.uniforms.uInk.value.copy(ink);
+    this.threadMaterial.color.copy(ink);
+    this.hoverMaterial.color.copy(ink);
+    this.threadMaterial.opacity = s.threads;
+    this.hoverMaterial.opacity = s.hoverLinks;
+    this.starMaterial.uniforms.uSizeScale.value = s.starSize;
+    if (this.threads) this.threads.visible = s.threadsOn;
+    this.tilted.rotation.set(THREE.MathUtils.degToRad(s.tilt), 0, 0.62, 'ZXY');
+
+    const root = this.ui.root;
+    root.style.setProperty('--graphite-bg', colors.bg);
+    root.style.setProperty('--graphite-ink', colors.ink);
+    root.classList.toggle('graphite-dark', colors.dark);
+    root.classList.toggle('graphite-no-grain', !s.grain);
+    root.classList.toggle('graphite-no-vignette', !s.vignette);
+    root.classList.toggle('graphite-no-labels', !s.folderNames);
+    root.classList.toggle('graphite-no-fps', !s.fps);
+
+    const ratio = pixelRatioFor(s.quality, window.devicePixelRatio);
+    if (ratio !== this.renderer.getPixelRatio()) {
+      this.renderer.setPixelRatio(ratio);
+      if (this.width) this.resize();
+    }
+    for (const m of [this.dustMaterial, this.starMaterial]) m.uniforms.uPixelRatio.value = ratio;
+  }
+
+  rebuild() {
+    if (!this.data) return;
+    const { curl, armWidth, stipple, sparkles } = this.settings;
     this.clearObjects();
-    this.layout = buildLayout(data);
+    this.layout = buildLayout(this.data, { curl, armWidth, stipple });
     const { dust, stars, links } = this.layout;
 
     this.dustPoints = new THREE.Points(
       pointsGeometry({ ...dust, kinds: new Float32Array(dust.count) }),
-      this.material,
+      this.dustMaterial,
     );
-    this.starData = starArrays(stars);
-    this.starPoints = new THREE.Points(pointsGeometry(this.starData), this.material);
+    this.starData = starArrays(stars, sparkles);
+    this.starPoints = new THREE.Points(pointsGeometry(this.starData), this.starMaterial);
     this.ring = new THREE.Points(
       pointsGeometry({
         positions: new Float32Array(3),
@@ -127,17 +200,17 @@ export class GalaxyRenderer {
         orders: new Float32Array([0]),
         kinds: new Float32Array([2]),
       }),
-      this.material,
+      this.starMaterial,
     );
     this.threads = new THREE.LineSegments(this.linkGeometry(links), this.threadMaterial);
-    this.threads.visible = this.threadsOn;
+    this.threads.visible = this.settings.threadsOn;
     this.hoverLines = new THREE.LineSegments(new THREE.BufferGeometry(), this.hoverMaterial);
     this.disk.add(this.dustPoints, this.threads, this.hoverLines, this.starPoints, this.ring);
 
     this.labelEls = renderArmLabels(this.ui.labels, this.layout.arms);
     this.ui.stats.textContent = statsText(this.layout);
+    this.hovered = -2; // force the hover state to refresh
     this.setHovered(-1);
-    if (first) this.replay(INTRO_SECONDS);
   }
 
   linkGeometry(pairs) {
@@ -160,26 +233,16 @@ export class GalaxyRenderer {
     }
   }
 
-  setTheme(name, notify) {
-    this.theme = THEMES[name] ? name : 'paper';
-    const theme = THEMES[this.theme];
-    const ink = new THREE.Color(...theme.ink);
-    this.material.uniforms.uInk.value.copy(ink);
-    this.threadMaterial.color.copy(ink);
-    this.hoverMaterial.color.copy(ink);
-    Object.values(THEMES).forEach((t) => this.ui.root.classList.toggle(t.cls, t === theme));
-    this.ui.buttons.theme.textContent = this.theme === 'paper' ? 'Slate' : 'Paper';
-    if (notify) this.onThemeChange(this.theme);
-  }
+  // ----- view actions -----
 
-  setThreads(on) {
-    this.threadsOn = on;
-    if (this.threads) this.threads.visible = on;
-    this.ui.buttons.threads.classList.toggle('is-on', on);
+  togglePanel(open = !this.panelOpen) {
+    this.panelOpen = open;
+    this.panel.show(open);
+    this.ui.buttons.customize.classList.toggle('is-on', open);
   }
 
   replay(seconds) {
-    if (this.reducedMotion) {
+    if (!this.motionOn()) {
       this.reveal = 1;
       return;
     }
@@ -195,6 +258,8 @@ export class GalaxyRenderer {
     this.controls.update();
   }
 
+  // ----- pointer and hover -----
+
   bindPointer() {
     const canvas = this.renderer.domElement;
     const at = (e) => {
@@ -203,7 +268,10 @@ export class GalaxyRenderer {
     };
     canvas.addEventListener('pointermove', (e) => { this.pointer = at(e); });
     canvas.addEventListener('pointerleave', () => { this.pointer = null; this.setHovered(-1); });
-    canvas.addEventListener('pointerdown', (e) => { this.downAt = at(e); });
+    canvas.addEventListener('pointerdown', (e) => {
+      this.downAt = at(e);
+      if (this.panelOpen) this.togglePanel(false);
+    });
     canvas.addEventListener('pointerup', (e) => {
       const up = at(e);
       if (!this.downAt || Math.hypot(up.x - this.downAt.x, up.y - this.downAt.y) > 5) return;
@@ -255,6 +323,8 @@ export class GalaxyRenderer {
     this.hoverLines.geometry = this.linkGeometry(this.layout.links.filter(([a, b]) => a === index || b === index));
   }
 
+  // ----- frame loop -----
+
   resize() {
     const { width, height } = this.ui.root.getBoundingClientRect();
     this.width = Math.max(1, width);
@@ -277,16 +347,27 @@ export class GalaxyRenderer {
     }
   }
 
+  countFrame(now) {
+    const c = this.fpsCount;
+    c.frames += 1;
+    if (now - c.since < FPS_INTERVAL) return;
+    this.ui.fps.textContent = `${Math.round((c.frames * 1000) / (now - c.since))} fps`;
+    c.frames = 0;
+    c.since = now;
+  }
+
   tick(now) {
     const dt = Math.min(0.1, (now - this.lastTime) / 1000);
     this.lastTime = now;
-    if (!this.reducedMotion) this.disk.rotation.y -= dt * SPIN_SPEED;
+    if (this.motionOn()) this.disk.rotation.y -= dt * BASE_SPIN * this.settings.spin;
     if (this.growth) {
       const t = Math.min(1, (now - this.growth.start) / 1000 / this.growth.seconds);
       this.reveal = easeInOut(t);
       if (t >= 1) this.growth = null;
     }
-    this.material.uniforms.uReveal.value = this.reveal * 1.04;
+    const reveal = this.reveal * 1.04;
+    this.dustMaterial.uniforms.uReveal.value = reveal;
+    this.starMaterial.uniforms.uReveal.value = reveal;
     this.controls.update();
     this.scene.updateMatrixWorld();
     if (this.layout) {
@@ -294,17 +375,17 @@ export class GalaxyRenderer {
       this.updateOverlay();
     }
     this.renderer.render(this.scene, this.camera);
+    this.countFrame(now);
     this.frame = requestAnimationFrame((t) => this.tick(t));
   }
 
   dispose() {
     cancelAnimationFrame(this.frame);
+    clearTimeout(this.rebuildTimer);
     this.resizeObserver.disconnect();
     this.clearObjects();
     this.controls.dispose();
-    this.material.dispose();
-    this.threadMaterial.dispose();
-    this.hoverMaterial.dispose();
+    for (const m of [this.dustMaterial, this.starMaterial, this.threadMaterial, this.hoverMaterial]) m.dispose();
     this.renderer.dispose();
     this.ui.root.remove();
   }

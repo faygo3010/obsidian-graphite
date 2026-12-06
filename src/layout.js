@@ -39,9 +39,9 @@ function gaussian(rand) {
 }
 
 // A point on arm `arm` of `armCount`, `t` in [0,1] from core to tip.
-export function armPoint(arm, armCount, t, rand, looseness = 1) {
+export function armPoint(arm, armCount, t, rand, looseness = 1, winding = SHAPE.winding) {
   const radius = SHAPE.coreRadius + Math.pow(t, 0.9) * (SHAPE.maxRadius - SHAPE.coreRadius);
-  const theta = (TAU * arm) / armCount + SHAPE.winding * Math.log(radius / SHAPE.coreRadius);
+  const theta = (TAU * arm) / armCount + winding * Math.log(radius / SHAPE.coreRadius);
   const spread = (1.1 + 0.07 * radius) * looseness;
   return {
     x: Math.cos(theta) * radius + gaussian(rand) * spread,
@@ -162,7 +162,7 @@ function sizing(notes, degree) {
   return { percentile, spikes, scale };
 }
 
-function placeStars(arms, core, degree, orderOf) {
+function placeStars(arms, core, degree, orderOf, shape) {
   const armCount = Math.max(arms.length, 1);
   const { percentile, spikes, scale } = sizing([...core, ...arms.flatMap((a) => a.notes)], degree);
 
@@ -178,19 +178,20 @@ function placeStars(arms, core, degree, orderOf) {
 
   const armStars = arms.flatMap((arm, armIndex) => {
     const sorted = [...arm.notes].sort(byAge);
-    const looseness = 0.55 + Math.min(0.9, sorted.length / 400);
+    const looseness = (0.55 + Math.min(0.9, sorted.length / 400)) * shape.armWidth;
     return sorted.map((note, rank) => {
       const rand = seededRandom(hashString(note.id));
       const t = (rank + 0.5) / sorted.length;
-      return star(note, armPoint(armIndex, armCount, 0.08 + t * 0.92, rand, looseness));
+      return star(note, armPoint(armIndex, armCount, 0.08 + t * 0.92, rand, looseness, shape.curl));
     });
   });
   const coreStars = core.map((note) => star(note, bulgePoint(seededRandom(hashString(note.id)), 0.8)));
   return [...coreStars, ...armStars];
 }
 
-function makeDust(armCount, noteCount, seed) {
-  const count = Math.min(SHAPE.maxDust, SHAPE.minDust + noteCount * SHAPE.dustPerNote);
+function makeDust(armCount, noteCount, seed, shape) {
+  const base = Math.min(SHAPE.maxDust, SHAPE.minDust + noteCount * SHAPE.dustPerNote);
+  const count = Math.round(base * shape.stipple);
   const rand = seededRandom(seed);
   const positions = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
@@ -207,7 +208,7 @@ function makeDust(armCount, noteCount, seed) {
     } else if (roll < 0.975) {
       const t = Math.pow(rand(), 1.15);
       const looseness = rand() < 0.6 ? 0.55 : 1.5;
-      p = armPoint(Math.floor(rand() * armCount), armCount, t, rand, looseness);
+      p = armPoint(Math.floor(rand() * armCount), armCount, t, rand, looseness * shape.armWidth, shape.curl);
       order = t;
     } else {
       const r = SHAPE.maxRadius * (0.3 + rand() * 0.9);
@@ -223,13 +224,15 @@ function makeDust(armCount, noteCount, seed) {
   return { count, positions, sizes, alphas, orders };
 }
 
-function armTip(armIndex, armCount) {
+function armTip(armIndex, armCount, winding) {
   const radius = SHAPE.maxRadius * 1.04;
-  const theta = (TAU * armIndex) / armCount + SHAPE.winding * Math.log(radius / SHAPE.coreRadius);
+  const theta = (TAU * armIndex) / armCount + winding * Math.log(radius / SHAPE.coreRadius);
   return { x: Math.cos(theta) * radius, y: 0, z: Math.sin(theta) * radius };
 }
 
-export function buildLayout({ notes, links }) {
+// Options come from the Customize panel: curl (arm winding), armWidth and stipple (dust amount).
+export function buildLayout({ notes, links }, options = {}) {
+  const shape = { curl: SHAPE.winding, armWidth: 1, stipple: 1, ...options };
   const ids = new Set(notes.map((n) => n.id));
   const cleanLinks = links.filter(([a, b]) => a !== b && ids.has(a) && ids.has(b));
   const degree = degreesOf(notes, cleanLinks);
@@ -237,14 +240,14 @@ export function buildLayout({ notes, links }) {
   const orderOf = new Map(byTime.map((n, i) => [n.id, notes.length > 1 ? i / (notes.length - 1) : 0]));
 
   const { arms, core } = groupIntoArms(notes);
-  const stars = placeStars(arms, core, degree, orderOf);
+  const stars = placeStars(arms, core, degree, orderOf, shape);
   const indexOf = new Map(stars.map((s, i) => [s.id, i]));
   const armCount = Math.max(arms.length, 1);
 
   return {
     stars,
     links: cleanLinks.map(([a, b]) => [indexOf.get(a), indexOf.get(b)]),
-    arms: arms.map((arm, i) => ({ name: arm.name, count: arm.notes.length, tip: armTip(i, armCount) })),
-    dust: makeDust(armCount, notes.length, 1337 + armCount),
+    arms: arms.map((arm, i) => ({ name: arm.name, count: arm.notes.length, tip: armTip(i, armCount, shape.curl) })),
+    dust: makeDust(armCount, notes.length, 1337 + armCount, shape),
   };
 }

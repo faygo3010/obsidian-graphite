@@ -3,11 +3,13 @@
   overflow: hidden;
 }
 
+/* --graphite-bg and --graphite-ink are set from the Customize panel. */
 .graphite-root {
   --graphite-bg: #f1eee7;
   --graphite-ink: #222224;
-  --graphite-soft: rgba(34, 34, 36, 0.55);
-  --graphite-line: rgba(34, 34, 36, 0.18);
+  --graphite-soft: color-mix(in srgb, var(--graphite-ink) 58%, transparent);
+  --graphite-line: color-mix(in srgb, var(--graphite-ink) 20%, transparent);
+  --graphite-card: color-mix(in srgb, var(--graphite-bg) 94%, var(--graphite-ink));
   position: relative;
   width: 100%;
   height: 100%;
@@ -19,13 +21,6 @@
   user-select: none;
 }
 
-.graphite-root.graphite-slate {
-  --graphite-bg: #1a1b1e;
-  --graphite-ink: #e8e6df;
-  --graphite-soft: rgba(232, 230, 223, 0.55);
-  --graphite-line: rgba(232, 230, 223, 0.2);
-}
-
 .graphite-root::before {
   content: "";
   position: absolute;
@@ -34,12 +29,23 @@
   pointer-events: none;
 }
 
-.graphite-root.graphite-paper::after {
+.graphite-root::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, transparent 55%, rgba(80, 70, 50, 0.1) 100%);
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(80, 70, 50, 0.12) 100%);
   pointer-events: none;
+}
+
+.graphite-root.graphite-dark::after {
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.45) 100%);
+}
+
+.graphite-root.graphite-no-grain::before,
+.graphite-root.graphite-no-vignette::after,
+.graphite-root.graphite-no-labels .graphite-labels,
+.graphite-root.graphite-no-fps .graphite-fps {
+  display: none;
 }
 
 .graphite-canvas,
@@ -104,33 +110,178 @@
   color: var(--graphite-soft);
 }
 
+.graphite-fps {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  font-size: 11px;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  color: var(--graphite-soft);
+  pointer-events: none;
+}
+
 .graphite-toolbar {
   position: absolute;
   top: 12px;
   right: 12px;
+  left: 70px;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
+  pointer-events: none;
 }
 
-.graphite-root .graphite-button {
+.graphite-root .graphite-button,
+.graphite-root .graphite-pill {
   font-family: inherit;
   font-style: italic;
   font-size: 12px;
   padding: 4px 11px;
   height: auto;
   color: var(--graphite-ink);
-  background: transparent;
+  background: var(--graphite-bg);
   border: 1px solid var(--graphite-line);
   border-radius: 999px;
   box-shadow: none;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .graphite-root .graphite-button:hover,
-.graphite-root .graphite-button.is-on {
+.graphite-root .graphite-button.is-on,
+.graphite-root .graphite-pill:hover {
   border-color: var(--graphite-ink);
+}
+
+.graphite-root .graphite-pill.is-on {
+  background: var(--graphite-ink);
+  border-color: var(--graphite-ink);
+  color: var(--graphite-bg);
+}
+
+/* Customize panel */
+
+.graphite-panel {
+  position: absolute;
+  top: 48px;
+  right: 12px;
+  width: min(300px, calc(100% - 24px));
+  max-height: calc(100% - 92px);
+  overflow-y: auto;
+  padding: 14px 16px 16px;
+  box-sizing: border-box;
+  background: var(--graphite-card);
+  border: 1px solid var(--graphite-line);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  display: none;
+}
+
+.graphite-panel.is-open {
+  display: block;
+}
+
+.graphite-panel-title {
+  font-size: 17px;
+  font-style: italic;
+  margin-bottom: 4px;
+}
+
+.graphite-section {
+  margin: 14px 0 6px;
+  padding-bottom: 3px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--graphite-soft);
+  border-bottom: 1px solid var(--graphite-line);
+}
+
+.graphite-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.graphite-label {
+  flex: 0 0 104px;
+  font-size: 13px;
+}
+
+.graphite-root .graphite-slider {
+  flex: 1;
+  min-width: 80px;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.graphite-root .graphite-slider::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--graphite-soft);
+}
+
+.graphite-root .graphite-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--graphite-ink);
+  border: none;
+}
+
+.graphite-root .graphite-slider::-moz-range-track {
+  height: 1px;
+  background: var(--graphite-soft);
+}
+
+.graphite-root .graphite-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--graphite-ink);
+  border: none;
+}
+
+.graphite-value {
+  flex: 0 0 34px;
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--graphite-soft);
+}
+
+.graphite-swatches {
+  display: flex;
+  gap: 7px;
+}
+
+.graphite-root .graphite-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--graphite-line);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.graphite-root .graphite-swatch.is-on {
+  outline: 1.5px solid var(--graphite-ink);
+  outline-offset: 2px;
+}
+
+.graphite-root .graphite-reset {
+  margin-top: 16px;
+  width: 100%;
 }
 
 .graphite-stats,
