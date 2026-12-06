@@ -14,6 +14,7 @@ const GROW_SECONDS = 7;
 const INTRO_SECONDS = 2.5;
 const REBUILD_DELAY = 120; // ms, while a shape slider is being dragged
 const FPS_INTERVAL = 500; // ms
+const NOTICE_MS = 2500;
 
 function pointsGeometry({ positions, sizes, alphas, orders, kinds }) {
   const g = new THREE.BufferGeometry();
@@ -83,6 +84,7 @@ export class GalaxyRenderer {
     this.ui = buildChrome(host, {
       reset: () => this.resetView(),
       replay: () => this.replay(GROW_SECONDS),
+      focus: () => this.setFocus(!this.focused),
       customize: () => this.togglePanel(),
     });
     this.ui.root.style.setProperty('--graphite-grain', `url(${paperGrainUrl()})`);
@@ -113,6 +115,7 @@ export class GalaxyRenderer {
     this.applyLook();
     this.panel.sync(this.settings);
     this.bindPointer();
+    this.bindFocusExit();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.ui.root);
     this.resize();
@@ -239,6 +242,49 @@ export class GalaxyRenderer {
     this.panelOpen = open;
     this.panel.show(open);
     this.ui.buttons.customize.classList.toggle('is-on', open);
+  }
+
+  // Focus mode: the view is moved onto <body> as a full-window layer (so no parent layout
+  // can clip it) and, where the platform allows, made truly fullscreen. Esc leaves it.
+  setFocus(on) {
+    if (on === Boolean(this.focused)) return;
+    this.focused = on;
+    const root = this.ui.root;
+    if (on) {
+      this.homeSlot = { parent: root.parentNode, next: root.nextSibling };
+      document.body.appendChild(root);
+      root.requestFullscreen?.().catch(() => {});
+      clearTimeout(this.noticeTimer);
+      this.ui.notice.classList.add('is-visible');
+      this.noticeTimer = setTimeout(() => this.ui.notice.classList.remove('is-visible'), NOTICE_MS);
+    } else {
+      if (document.fullscreenElement === root) document.exitFullscreen?.().catch(() => {});
+      this.homeSlot?.parent?.insertBefore(root, this.homeSlot.next);
+      this.ui.notice.classList.remove('is-visible');
+    }
+    root.classList.toggle('graphite-focus', on);
+    this.ui.buttons.focus.textContent = on ? 'Exit focus' : 'Focus';
+    this.ui.buttons.focus.classList.toggle('is-on', on);
+    requestAnimationFrame(() => {
+      if (this.disposed) return;
+      this.resize();
+      this.resetView();
+    });
+  }
+
+  bindFocusExit() {
+    this.onKeyDown = (e) => {
+      if (e.key !== 'Escape' || !this.focused) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.setFocus(false);
+    };
+    // The browser swallows the Esc that ends real fullscreen, so listen for that too.
+    this.onFullscreenChange = () => {
+      if (this.focused && !document.fullscreenElement) this.setFocus(false);
+    };
+    document.addEventListener('keydown', this.onKeyDown, true);
+    document.addEventListener('fullscreenchange', this.onFullscreenChange);
   }
 
   replay(seconds) {
@@ -380,6 +426,11 @@ export class GalaxyRenderer {
   }
 
   dispose() {
+    this.setFocus(false);
+    this.disposed = true;
+    document.removeEventListener('keydown', this.onKeyDown, true);
+    document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+    clearTimeout(this.noticeTimer);
     cancelAnimationFrame(this.frame);
     clearTimeout(this.rebuildTimer);
     this.resizeObserver.disconnect();

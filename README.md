@@ -14,6 +14,7 @@ Every note is a graphite dot. Each top-level folder becomes one arm of the spira
 - **Click** a star to open the note in a new tab. Ctrl/Cmd-click opens it in a split.
 - Drag to turn, right-drag to move, scroll or pinch to zoom.
 - **FPS counter** in the top-left corner.
+- **Focus mode:** the Focus button (or the command **Graphite: Toggle focus mode**) fills the whole screen. Press **Esc** to go back.
 - Updates itself when notes or links change.
 
 ### Customize panel

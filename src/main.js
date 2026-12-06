@@ -72,6 +72,16 @@ export default class GraphitePlugin extends Plugin {
     this.registerView(VIEW_TYPE, (leaf) => new GalaxyView(leaf, this));
     this.addRibbonIcon(ICON, 'Open Graphite galaxy', () => this.activateView());
     this.addCommand({ id: 'open', name: 'Open galaxy', callback: () => this.activateView() });
+    this.addCommand({
+      id: 'toggle-focus',
+      name: 'Toggle focus mode',
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(GalaxyView);
+        if (!view?.galaxy) return false;
+        if (!checking) view.galaxy.setFocus(!view.galaxy.focused);
+        return true;
+      },
+    });
   }
 
   onunload() {

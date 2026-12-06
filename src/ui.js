@@ -18,6 +18,7 @@ export function buildChrome(host, actions) {
   const fps = el('div', 'graphite-fps', root, '– fps');
   const toolbar = el('div', 'graphite-toolbar', root);
   const stats = el('div', 'graphite-stats', root);
+  const notice = el('div', 'graphite-notice', root, 'Press Esc to leave focus');
   el('div', 'graphite-hint', root, 'drag to turn · scroll to zoom · click a star to open it');
 
   const button = (label, title, onClick) => {
@@ -31,10 +32,11 @@ export function buildChrome(host, actions) {
   const buttons = {
     reset: button('Reset view', 'Back to the starting view', actions.reset),
     replay: button('Replay growth', 'Watch the vault grow from your first note', actions.replay),
+    focus: button('Focus', 'Fill the screen (Esc to leave)', actions.focus),
     customize: button('Customize', 'Colours, shape, links and display', actions.customize),
   };
 
-  return { root, canvasWrap, labels, tooltip, tipName, tipFolder, fps, stats, buttons };
+  return { root, canvasWrap, labels, tooltip, tipName, tipFolder, fps, stats, notice, buttons };
 }
 
 export function renderArmLabels(container, arms) {
