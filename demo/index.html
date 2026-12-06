@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graphite demo</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #f1eee7; }
+  #app { position: fixed; inset: 0; }
+  #toast { position: fixed; left: 50%; bottom: 40px; translate: -50% 0; padding: 6px 12px; font: italic 13px Georgia, serif;
+    background: #222224; color: #f1eee7; border-radius: 3px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.is-visible { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script src="demo.bundle.js"></script>
+</body>
+</html>

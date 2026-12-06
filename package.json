@@ -1,0 +1,17 @@
+{
+  "name": "obsidian-graphite",
+  "version": "0.1.0",
+  "description": "Your Obsidian vault as a stippled pencil-drawn spiral galaxy.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=cjs --platform=browser --target=es2020 --minify --external:obsidian --outfile=main.js --log-level=warning",
+    "demo": "esbuild demo/demo.js --bundle --format=iife --platform=browser --target=es2020 --minify --outfile=demo/demo.bundle.js --log-level=warning",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "three": "0.180.0"
+  }
+}

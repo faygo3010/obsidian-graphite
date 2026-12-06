@@ -1,0 +1,163 @@
+.graphite-view {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.graphite-root {
+  --graphite-bg: #f1eee7;
+  --graphite-ink: #222224;
+  --graphite-soft: rgba(34, 34, 36, 0.55);
+  --graphite-line: rgba(34, 34, 36, 0.18);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  overflow: hidden;
+  background-color: var(--graphite-bg);
+  color: var(--graphite-ink);
+  font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  user-select: none;
+}
+
+.graphite-root.graphite-slate {
+  --graphite-bg: #1a1b1e;
+  --graphite-ink: #e8e6df;
+  --graphite-soft: rgba(232, 230, 223, 0.55);
+  --graphite-line: rgba(232, 230, 223, 0.2);
+}
+
+.graphite-root::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--graphite-grain);
+  pointer-events: none;
+}
+
+.graphite-root.graphite-paper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(80, 70, 50, 0.1) 100%);
+  pointer-events: none;
+}
+
+.graphite-canvas,
+.graphite-canvas canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.graphite-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.graphite-arm-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-style: italic;
+  font-size: 13px;
+  white-space: nowrap;
+  translate: -50% -50%;
+  transition: opacity 0.4s;
+}
+
+.graphite-arm-label span {
+  display: block;
+  font-size: 10px;
+  color: var(--graphite-soft);
+  text-align: center;
+}
+
+.graphite-tooltip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 4px 9px;
+  border: 1px solid var(--graphite-line);
+  border-radius: 3px;
+  background: var(--graphite-bg);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.graphite-tooltip.is-visible {
+  opacity: 1;
+}
+
+.graphite-tooltip-name {
+  font-size: 13px;
+}
+
+.graphite-tooltip-folder {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--graphite-soft);
+}
+
+.graphite-toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.graphite-root .graphite-button {
+  font-family: inherit;
+  font-style: italic;
+  font-size: 12px;
+  padding: 4px 11px;
+  height: auto;
+  color: var(--graphite-ink);
+  background: transparent;
+  border: 1px solid var(--graphite-line);
+  border-radius: 999px;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.graphite-root .graphite-button:hover,
+.graphite-root .graphite-button.is-on {
+  border-color: var(--graphite-ink);
+}
+
+.graphite-stats,
+.graphite-hint {
+  position: absolute;
+  bottom: 10px;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--graphite-soft);
+  pointer-events: none;
+}
+
+.graphite-stats {
+  left: 14px;
+}
+
+.graphite-hint {
+  right: 14px;
+}
+
+@media (max-width: 560px) {
+  .graphite-hint {
+    display: none;
+  }
+}
+
+.graphite-error {
+  padding: 2em;
+  font-style: italic;
+}
