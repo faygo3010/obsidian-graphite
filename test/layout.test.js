@@ -80,3 +80,58 @@ test('random helpers are deterministic', () => {
   const b = seededRandom(7);
   assert.equal(a(), b());
 });
+
+import { dominantPrefix, armKeyOf } from '../src/layout.js';
+
+const many = (folder, n, start = 0) =>
+  Array.from({ length: n }, (_, i) => note(`${folder}/n${start + i}.md`, folder, start + i));
+
+test('a vault kept inside one big folder uses its subfolders as arms', () => {
+  const notes = [
+    ...many('Vault/People', 40),
+    ...many('Vault/Places', 30, 100),
+    ...many('Vault/Ideas', 20, 200),
+    note('README.md', '', 999),
+  ];
+  assert.deepEqual(dominantPrefix(notes), ['Vault']);
+  const { arms } = buildLayout({ notes, links: [] });
+  assert.deepEqual(arms.map((a) => a.name), ['People', 'Places', 'Ideas']);
+});
+
+test('a flat vault inside one folder still becomes a two-arm spiral', () => {
+  const notes = many('Vault', 300);
+  const { arms, stars } = buildLayout({ notes, links: [] });
+  assert.equal(arms.length, 2);
+  assert.equal(stars.length, 300);
+});
+
+test('many loose notes get their own arm instead of a crowded core', () => {
+  const notes = [...many('Vault', 200), ...many('Vault/Sub', 100, 500)];
+  const { arms } = buildLayout({ notes, links: [] });
+  assert.deepEqual(arms.map((a) => a.name).sort(), ['Sub', 'Vault']);
+});
+
+test('more than eight folders share an Other arm', () => {
+  const notes = Array.from({ length: 12 }, (_, f) => many(`F${f}`, 12 - f, f * 100)).flat();
+  const { arms, stars } = buildLayout({ notes, links: [] });
+  assert.equal(arms.length, 8);
+  assert.equal(arms.at(-1).name, 'Other');
+  assert.equal(stars.length, notes.length);
+});
+
+test('a link-heavy vault keeps most stars small and only a few sparkles', () => {
+  const notes = many('Vault/A', 500).concat(many('Vault/B', 500, 1000));
+  const links = notes.flatMap((n, i) => Array.from({ length: 20 }, (_, k) => [n.id, notes[(i * 7 + k * 13) % notes.length].id]));
+  const { stars } = buildLayout({ notes, links });
+  const sorted = stars.map((s) => s.size).sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  assert.ok(median < 2.5, `median size ${median}`);
+  assert.ok(stars.filter((s) => s.spike).length <= 12);
+});
+
+test('armKeyOf picks the folder just below the prefix', () => {
+  assert.equal(armKeyOf('Vault/People/Family', ['Vault']), 'People');
+  assert.equal(armKeyOf('Vault', ['Vault']), '');
+  assert.equal(armKeyOf('Other/Thing', ['Vault']), 'Other');
+  assert.equal(armKeyOf('', []), '');
+});

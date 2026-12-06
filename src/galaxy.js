@@ -33,7 +33,7 @@ function starArrays(stars) {
   };
   stars.forEach((s, i) => {
     out.positions.set([s.x, s.y, s.z], i * 3);
-    out.sizes[i] = s.spike ? s.size * 7 : s.size;
+    out.sizes[i] = s.spike ? Math.max(s.size * 7, 32) : s.size;
     out.alphas[i] = 0.95;
     out.orders[i] = s.order;
     out.kinds[i] = s.spike ? 1 : 0;
@@ -251,7 +251,7 @@ export class GalaxyRenderer {
     ringPos.setXYZ(0, star.x, star.y, star.z);
     ringPos.needsUpdate = true;
     this.ui.tipName.textContent = star.name;
-    this.ui.tipFolder.textContent = star.folder || 'core';
+    this.ui.tipFolder.textContent = star.folder || 'vault root';
     this.hoverLines.geometry = this.linkGeometry(this.layout.links.filter(([a, b]) => a === index || b === index));
   }
 

@@ -69,60 +69,120 @@ function degreesOf(notes, links) {
   return degree;
 }
 
-// Folders become arms (largest first). Root notes sit in the core when folders exist,
-// otherwise they are split across two arms so the galaxy still has a shape.
-function groupIntoArms(notes) {
-  const byFolder = new Map();
-  for (const note of notes) {
-    const list = byFolder.get(note.folder) ?? [];
-    byFolder.set(note.folder, [...list, note]);
-  }
-  const rootNotes = byFolder.get('') ?? [];
-  const folders = [...byFolder.entries()]
-    .filter(([name]) => name !== '')
-    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+const MAX_ARMS = 8;
+const DOMINANT_SHARE = 0.8;
 
-  if (folders.length > 0) {
-    return { arms: folders.map(([name, list]) => ({ name, notes: list })), core: rootNotes };
+function segmentsOf(folder) {
+  return folder ? folder.split('/').filter(Boolean) : [];
+}
+
+// The deepest folder that holds most of the vault. A vault kept inside one big
+// folder would otherwise collapse into a single arm, so we look inside it instead.
+export function dominantPrefix(notes) {
+  const paths = notes.map((n) => segmentsOf(n.folder));
+  let prefix = [];
+  for (;;) {
+    const counts = new Map();
+    for (const segs of paths) {
+      const inside = prefix.every((p, i) => segs[i] === p);
+      if (inside && segs.length > prefix.length) {
+        const next = segs[prefix.length];
+        counts.set(next, (counts.get(next) ?? 0) + 1);
+      }
+    }
+    const [best, count] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
+    if (!best || count < notes.length * DOMINANT_SHARE) return prefix;
+    prefix = [...prefix, best];
   }
-  const sorted = [...rootNotes].sort(byAge);
-  return {
-    arms: [
-      { name: '', notes: sorted.filter((_, i) => i % 2 === 0) },
-      { name: '', notes: sorted.filter((_, i) => i % 2 === 1) },
-    ].filter((arm) => arm.notes.length > 0),
-    core: [],
-  };
+}
+
+// Which arm a note belongs to: the first folder below the dominant prefix
+// ('' means it sits directly in the prefix folder, or the vault root).
+export function armKeyOf(folder, prefix) {
+  const segs = segmentsOf(folder);
+  const inside = prefix.every((p, i) => segs[i] === p);
+  if (inside) return segs[prefix.length] ?? '';
+  return segs[0] ?? '';
+}
+
+function splitByAge(notes, count) {
+  const sorted = [...notes].sort(byAge);
+  return Array.from({ length: count }, (_, k) => ({
+    name: '',
+    notes: sorted.filter((_, i) => i % count === k),
+  })).filter((arm) => arm.notes.length > 0);
+}
+
+// Folders become arms (largest first, at most MAX_ARMS; the rest share an "Other" arm).
+// Loose notes sit in the core, unless there are so many that they deserve an arm.
+// With fewer than two folders the notes are split across two arms so it stays a spiral.
+function groupIntoArms(notes) {
+  const prefix = dominantPrefix(notes);
+  const byKey = new Map();
+  for (const note of notes) {
+    const key = armKeyOf(note.folder, prefix);
+    byKey.set(key, [...(byKey.get(key) ?? []), note]);
+  }
+  let loose = byKey.get('') ?? [];
+  let folders = [...byKey.entries()]
+    .filter(([name]) => name !== '')
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+    .map(([name, list]) => ({ name, notes: list }));
+
+  if (loose.length > 20 && loose.length > notes.length * 0.15) {
+    folders = [...folders, { name: prefix[prefix.length - 1] ?? 'Root', notes: loose }]
+      .sort((a, b) => b.notes.length - a.notes.length);
+    loose = [];
+  }
+  if (folders.length > MAX_ARMS) {
+    const kept = folders.slice(0, MAX_ARMS - 1);
+    const rest = folders.slice(MAX_ARMS - 1).flatMap((f) => f.notes);
+    folders = [...kept, { name: 'Other', notes: rest }];
+  }
+  if (folders.length < 2) {
+    return { arms: splitByAge([...loose, ...folders.flatMap((f) => f.notes)], 2), core: [] };
+  }
+  return { arms: folders, core: loose };
 }
 
 function byAge(a, b) {
   return a.ctime - b.ctime || a.id.localeCompare(b.id);
 }
 
+// Star size comes from where a note ranks among its vault, not its raw link count,
+// so link-heavy vaults still show a few clear hubs instead of a field of blobs.
+function sizing(notes, degree) {
+  const ranked = [...notes].sort((a, b) => degree.get(a.id) - degree.get(b.id));
+  const percentile = new Map(ranked.map((n, i) => [n.id, ranked.length > 1 ? i / (ranked.length - 1) : 0]));
+  const spikeCount = Math.max(1, Math.min(12, Math.round(notes.length * 0.008)));
+  const spikes = new Set(
+    ranked.slice(-spikeCount).filter((n) => degree.get(n.id) >= 3).map((n) => n.id),
+  );
+  const scale = Math.min(1, Math.max(0.6, Math.sqrt(500 / Math.max(notes.length, 1))));
+  return { percentile, spikes, scale };
+}
+
 function placeStars(arms, core, degree, orderOf) {
   const armCount = Math.max(arms.length, 1);
-  const maxDegree = Math.max(1, ...degree.values());
-  const spikeCut = Math.max(4, maxDegree * 0.6);
+  const { percentile, spikes, scale } = sizing([...core, ...arms.flatMap((a) => a.notes)], degree);
 
-  const star = (note, pos) => {
-    const d = degree.get(note.id) ?? 0;
-    return {
-      id: note.id,
-      name: note.name,
-      folder: note.folder,
-      ...pos,
-      size: 2.6 + Math.sqrt(d) * 1.1,
-      spike: d >= spikeCut,
-      order: orderOf.get(note.id),
-    };
-  };
+  const star = (note, pos) => ({
+    id: note.id,
+    name: note.name,
+    folder: note.folder,
+    ...pos,
+    size: (1.8 + 5.5 * Math.pow(percentile.get(note.id), 4)) * scale,
+    spike: spikes.has(note.id),
+    order: orderOf.get(note.id),
+  });
 
   const armStars = arms.flatMap((arm, armIndex) => {
     const sorted = [...arm.notes].sort(byAge);
+    const looseness = 0.55 + Math.min(0.9, sorted.length / 400);
     return sorted.map((note, rank) => {
       const rand = seededRandom(hashString(note.id));
       const t = (rank + 0.5) / sorted.length;
-      return star(note, armPoint(armIndex, armCount, 0.08 + t * 0.92, rand, 0.55));
+      return star(note, armPoint(armIndex, armCount, 0.08 + t * 0.92, rand, looseness));
     });
   });
   const coreStars = core.map((note) => star(note, bulgePoint(seededRandom(hashString(note.id)), 0.8)));
