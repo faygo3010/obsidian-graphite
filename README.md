@@ -30,6 +30,20 @@ Everything is saved between sessions, and **Reset to defaults** puts it all back
 
 ![Slate](assets/graphite-slate.png)
 
+## Install with BRAT (beta)
+
+[BRAT](https://github.com/TfTHacker/obsidian42-brat) installs plugins straight from GitHub and keeps them updated.
+
+1. In Obsidian, go to Settings → Community plugins, turn them on, click **Browse**, then install and enable **Obsidian42 - BRAT**.
+2. Open the command palette (`Ctrl/Cmd+P`) and run **BRAT: Add a beta plugin for testing**.
+3. Paste `faygo3010/obsidian-graphite` (or `https://github.com/faygo3010/obsidian-graphite`) and click **Add Plugin**.
+4. Go to Settings → Community plugins and enable **Graphite**.
+5. Click the sparkles icon in the left ribbon, or run **Graphite: Open galaxy**.
+
+To update later, run **BRAT: Check for updates to all beta plugins and themes**.
+
+BRAT installs from the latest GitHub release, which needs `main.js`, `manifest.json` and `styles.css` attached. The Release workflow in this repo does that.
+
 ## Install (by hand)
 
 1. Run `npm install` and `npm run build`.
